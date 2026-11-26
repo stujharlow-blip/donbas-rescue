@@ -1,0 +1,26 @@
+name: HiM render capability test
+on:
+  push:
+    branches: [him-render-lab]
+    paths: ['.github/workflows/him-render-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install free rendering tools
+        run: sudo apt-get update -qq && sudo apt-get install -y blender ffmpeg
+      - name: Render moving 3D sphere test
+        run: |
+          mkdir -p output
+          blender -b -noaudio --python-expr "import bpy; bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False); bpy.ops.mesh.primitive_uv_sphere_add(location=(-1,0,0)); o=bpy.context.object; o.keyframe_insert(data_path='location',frame=1); o.location.x=1; o.keyframe_insert(data_path='location',frame=24); bpy.ops.object.camera_add(location=(0,-7,0),rotation=(1.5707963,0,0)); s=bpy.context.scene; s.camera=bpy.context.object; bpy.ops.object.light_add(type='AREA',location=(0,-4,4)); bpy.context.object.data.energy=700; s.render.engine='CYCLES'; s.cycles.samples=4; s.render.resolution_x=320; s.render.resolution_y=180; s.render.resolution_percentage=100; s.frame_end=24; s.render.filepath='//output/frame'; bpy.ops.render.render(animation=True)"
+          ffmpeg -y -framerate 24 -i output/frame%04d.png -c:v libx264 -pix_fmt yuv420p -movflags +faststart output/probe.mp4
+          ffprobe -v error -show_streams output/probe.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: him-render-probe
+          path: output/probe.mp4
+          retention-days: 1
